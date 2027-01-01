@@ -20,7 +20,7 @@ public static class Data
     public const float PULSE_TIME = 2.6f;
     public const float SHIELD_MAX = 50f;      // the ship's shield at the base refit (State.ShieldMax is the fitted one): soaks damage first, recharges after SHIELD_WAIT quiet seconds
     public const float SHIELD_WAIT = 5f;
-    public const string VERSION = "0.9.127-unity";
+    public const string VERSION = "0.9.129-unity";
     /// The cargo ship: its orbit round the planet (inside the ring belt), fuel supply and repair-parts store, and 50-slot storage.
     public const float DEPOT_ORBIT = 925000f;
     public const float STATION_SPEED = 102f;
@@ -32,6 +32,14 @@ public static class Data
     public const float CARGO_FUEL_PRICE = 0.6f;
     public const float PARTS_PRICE = 2f;
     public const float MARKET_PERIOD = 90f;
+    /// Selling a lot of one ore floods the colony's market for it (2027-01-01): every MARKET_DEPTH credits' worth sold
+    /// halves the price, then takes it to a third, a quarter, and no lower than MARKET_FLOOR; half of the glut clears every
+    /// MARKET_HALF seconds of play. A deeper market or a shorter half-life makes the late game richer.
+    public const float MARKET_DEPTH = 40000f;
+    public const float MARKET_FLOOR = 0.25f;
+    public const float MARKET_HALF = 900f;
+    /// The jump drive, the way out of the belt and the end of the game (the browser's JUMP_COST).
+    public const float JUMP_COST = 250000f;
     /// Where the cargo ship holds station off Meridian Colony (true world coordinates) and the heading it holds, nose toward the hub.
     public static readonly Vector3 HOLD_PARK = new Vector3(-40000f, 14000f, 56000f);
     public static readonly Vector3 HOLD_DIR = new Vector3(40000f, -9000f, -56000f);
@@ -282,6 +290,13 @@ public static class Data
             sb.Append(s[i]);
         }
         return (neg ? "-" : "") + sb;
+    }
+
+    /// A stretch of play time: "1h 24m", or "24m 5s" under the hour.
+    public static string FmtTime(float seconds)
+    {
+        int s = Mathf.FloorToInt(Mathf.Max(0f, seconds)), m = s / 60, h = m / 60;
+        return h > 0 ? h + "h " + (m % 60) + "m" : m + "m " + (s % 60) + "s";
     }
 
     /// A readout distance: world units to metres, with thousands separators.

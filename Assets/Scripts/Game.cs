@@ -84,6 +84,7 @@ public class Game : MonoBehaviour
             if (args[i] == "-standoff" && i + 1 < args.Length) int.TryParse(args[i + 1], out _combatStandoff);   // -face rock | carrier: how far off it the ship is set (400 u off a rock's surface, 9,000 u off the cargo ship's centre)
             if (args[i] == "-side" && i + 1 < args.Length) _combatSide = args[i + 1];   // -face rock: "sun" the ship on the rock's lit side, "dark" on its night side (only the flashlight lights it), 30 deg off the sun so the sun stays out of the frame
         }
+        if (_smokeOnly == "menus") State.readOnly = true;   // it sets its own credits (and buys the jump drive), which used to reach the pilot's save on the way out
         if (_depart || _dock || _transit || _walk) State.sandbox = true;   // the departure test is a sandbox too: nothing this session does reaches the save file
         if (_ore && (_depart || _dock || _combat))
         {
@@ -755,7 +756,7 @@ public class Game : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             // the pause menu comes down first, then whatever panel is open, then the pause menu goes up
-            if (!started) { }
+            if (!started || hud.EndingUp) { }   // the jump drive's ending takes its own keys (Hud.TickEnding)
             else if (paused) Resume();
             else if (hud.MapOpen) hud.CloseMap();
             else if (hud.InvOpen) hud.ToggleInventory();
@@ -764,6 +765,14 @@ public class Game : MonoBehaviour
         belt.Draw();
         sparks.Draw();
         dust.Draw();
+        if (hud.EndingUp)
+        {
+            // the jump drive's ending: the game holds still behind it, and no key reaches the ship until it has cleared
+            hud.TickEnding(dt);
+            hud.UpdateHud(dt, ship, belt, carrier, zone, started);
+            if (_smoke) SmokeStep();
+            return;
+        }
         if (!started || paused)
         {
             hud.UpdateHud(dt, ship, belt, carrier, zone, started);
@@ -1059,12 +1068,6 @@ public class Game : MonoBehaviour
         _tutFrames++;
         var s = Tutorial.STEPS[i];
         if (!s.Auto && _tutFrames == 120) tutorial.Advance();
-        if (s.id == "inv" && _tutFrames == 60) hud.ToggleInventory();
-        if (s.id == "inv" && _tutFrames == 61) hud.ToggleInventory();
-        // the revamped steps (2026-09-28): the run does the cockpit and the flare for the card, since its own flight never would
-        if (s.id == "cockpit" && _tutFrames == 60) ship.ToggleCockpit();
-        if (s.id == "cockpit" && _tutFrames == 90 && ship.Cockpit) ship.ToggleCockpit();
-        if (s.id == "flares" && _tutFrames == 60) ship.Flare();
     }
 
     void SmokeStep()
@@ -1390,7 +1393,7 @@ public class Game : MonoBehaviour
         }
     }
 
-    /// `-smoke menus`: the hangar window's three tabs, the pause menu's three pages and the nav map, each shot where it
+    /// `-smoke menus`: the hangar window's three tabs, the pause menu's three pages, the nav map and the ending, each shot where it
     /// stands, from the pad the game starts on; some credits so the upgrade rows show as buyable. Nothing is saved.
     void SmokeMenus()
     {
@@ -1412,7 +1415,13 @@ public class Game : MonoBehaviour
         if (f == 140) hud.ToggleMap();
         if (f == 160) { Shot("menus_navmap"); Debug.Log("smoke menus: nav map · open=" + hud.MapOpen); }
         if (f == 161) hud.CloseMap();
-        if (f == 170)
+        // the jump drive: the row with the fund full, then the ending's card
+        if (f == 165) { State.credits = Data.JUMP_COST; State.tut = -1; hud.ShowWindow("ship"); }   // no pilot with that much money still has the tutorial's card up
+        if (f == 175) hud.SettleAtFoot();
+        if (f == 185) Shot("menus_jump_drive");
+        if (f == 186) { hud.JumpPressed(); hud.SkipToEndCard(); }
+        if (f == 290) { Shot("menus_ending"); Debug.Log("smoke menus: ending · up=" + hud.EndingUp + " · jump=" + State.jump + " · credits " + State.credits); }
+        if (f == 300)
         {
             Debug.Log("smoke menus: done · screenshots menus_*.png in " + Application.persistentDataPath + " · fonts missing " + Ui.fontsMissing);
             Quit();

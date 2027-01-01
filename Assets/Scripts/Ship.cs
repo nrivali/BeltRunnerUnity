@@ -2147,6 +2147,8 @@ public class Ship : MonoBehaviour
     public void Sell(string[] keys, bool fromHold, bool fromStore)
     {
         float cr;
+        var was = new float[keys.Length];
+        for (int i = 0; i < keys.Length; i++) was[i] = State.Demand(keys[i]);
         float units = State.Sell(keys, fromHold, fromStore, out cr);
         if (units < 0.5f)
         {
@@ -2154,7 +2156,17 @@ public class Ship : MonoBehaviour
             return;
         }
         Audio.Play("cash");
-        game.Toast("Sold " + Mathf.RoundToInt(units) + " · +" + Data.Fmt(cr) + " cr", false);
+        // the ore this sale pushed down furthest, when it is enough to matter: the pilot hears why the price fell
+        string flooded = "";
+        float low = 0.8f;
+        for (int i = 0; i < keys.Length; i++)
+        {
+            float d = State.Demand(keys[i]);
+            if (d >= low || was[i] - d < 0.05f) continue;
+            low = d;
+            flooded = " · " + Data.ORES[Data.OreIndex(keys[i])].name + " is flooding the market, its price is down " + Mathf.RoundToInt((1f - d) * 100f) + "%";
+        }
+        game.Toast("Sold " + Mathf.RoundToInt(units) + " · +" + Data.Fmt(cr) + " cr" + flooded, false);
         game.OnDocked(true);
     }
 

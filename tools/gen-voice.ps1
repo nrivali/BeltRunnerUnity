@@ -10,21 +10,14 @@ $key=(Get-Content (Join-Path (Split-Path -Parent $root) 'BeltRunner\elevenlabs.k
 $out=Join-Path $root 'Assets\Resources\Sfx'
 $VOICE='WtA85syCrJwasGeHGH2p'   # the voice of Vega (the user's pick, 2026-09-15): energetic, approachable, friendly
 $lines=[ordered]@{
-  launch   = "Vega here. Press Enter on the pad. Approach control taxis you out; the ship is yours when it lets go."
-  stick    = "The mouse aims. W and S work the throttle, A and D roll, Shift lights the afterburner, and Space cuts the engine so you drift and swing the nose. Open up and give me a turn."
-  cockpit  = "Press P for the cockpit. The three screens carry the ship, the flight and the target; hold the right mouse button to look round. P again for the chase camera."
-  band     = "The band along the bottom: hull, shield, fuel and hold on the left; then speed and the way home; the target you are looking at; the weapon in hand. The scope at the right shows what is round you."
-  pulse    = "Press R to pulse the radar. Ore rocks light up with their range for a while; coloured veins mean ore, grey rock is barren, so skip it."
-  cut      = "Fly at a copper rock, orange veins, and hold the left mouse button with the crosshair on it. The beam cuts where you aim it; hold it on the glowing seam, the weak spot, and the rock cracks. Its ore comes to you."
-  guns     = "2 is the autocannon, 3 the seeker rockets, 1 the mining laser; the wheel cycles them. The cannon overheats if you hold it, so let it cool. Try one."
-  raiders  = "Raiders come for you in the belt: red diamonds on the HUD and the scope. Put the crosshair on one and fire; Z locks it and steers your nose onto its lead. Your shield soaks hits and is back five seconds after the last."
-  flares   = "Seeker rockets home on you. Press B to drop a flare and they chase it instead; a hard turn at the last moment throws one too. Drop one now."
-  return   = "Follow the CARGO SHIP readout. Within 560 press H and approach control brings you in."
-  stow     = "Press E to move your ore into the cargo ship storage. The pad refuels you and mends the hull while you sit on it."
-  services = "On the pad, F opens the services: the workshop turns ore into parts, flares and rockets, and the refits sharpen the ship. Nothing sells out here; press N and warp to the Hub for that."
-  front    = "The Front is a battlefield: two battleships six kilometres apart. The fight starts in the middle; kills push the meter, and the side that fills it attacks the other ship until it is pushed back. Five pushes, or the core, take a ship."
-  depart   = "Press Depart, or Enter on the pad, to launch."
-  done     = "That is the loop: fill the hold, stow it, sell at the Hub, upgrade. Vega out."
+  hello  = "Vega here, your ship's computer. Press Enter and we're off."
+  fly    = "Steer with the mouse. W speeds up, S slows down. Fly to the marked copper rock."
+  drill  = "Aim at the rock and hold the left mouse button. The glowing seam cuts fastest, and the ore flies to you."
+  home   = "Good haul. Follow the CARGO SHIP marker and press H when you're close. I'll dock us."
+  warp   = "Ore only sells at the Hub. Press H again and the cargo ship takes us there."
+  sell   = "Welcome to the Hub. Press Sell all to turn that ore into credits."
+  refit  = "Now open Ship upgrades and buy one. A bigger fuel tank or cargo hold is a good start."
+  loop   = "That's the loop: mine, sell, upgrade. Save 250,000 credits and a jump drive takes us out of here."
 }
 $chars=0
 foreach ($id in $lines.Keys){
@@ -45,6 +38,14 @@ $vega=[ordered]@{
   fuel50 = "Fuel, fifty percent."
   fuel25 = "Fuel low, twenty-five percent."
   fuel10 = "Fuel critical, ten percent."
+  # the one-time tips (Tutorial.TIPS), word for word
+  tip_radar   = "Press R to pulse the radar. Ore rocks light up with their range."
+  tip_boost   = "Hold Shift for the afterburner. Hold Space to cut the engine and drift."
+  tip_cockpit = "Press P to fly from the cockpit. Hold the right mouse button to look around."
+  tip_stow    = "Press E to stow ore in the cargo ship, then go back out. It all sells together at the Hub."
+  tip_raiders = "Press 2 for the autocannon or 3 for rockets, and fire with the left mouse button. Z locks a target."
+  tip_flares  = "Press B to drop a flare. The rocket will chase that instead of us."
+  tip_front   = "Kill their fighters to fill the meter. When it's full, their battleship is open to attack."
 }
 foreach ($id in $vega.Keys){
   if ($Only.Count -gt 0 -and $Only -notcontains $id) { continue }

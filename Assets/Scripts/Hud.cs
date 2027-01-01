@@ -46,7 +46,7 @@ public class Hud : MonoBehaviour
     Ui.Blips _blips;
     Ui.Reticle _reticle;
     RectTransform _reticleRt;
-    Ui.Marker _marker, _fieldMarker, _outpostMarker, _battleMarker;
+    Ui.Marker _marker, _fieldMarker, _outpostMarker, _battleMarker, _guideMarker;   // _guideMarker: the rock the tutorial sends the pilot to
     public static readonly Color ALLY = Data.Hex("#5C9BFF");   // our side (2026-09-21, the user's: "ally fighters marked with blue")
     readonly List<Ui.Marker> _wingMarkers = new List<Ui.Marker>();
     readonly List<Ui.Marker> _rocketMarkers = new List<Ui.Marker>();   // seekers keep the icon and the range; raiders and wingmen are names alone (2026-09-22)
@@ -106,7 +106,7 @@ public class Hud : MonoBehaviour
     static readonly string[] TAB_IDS = { "inv", "ship", "depot", "raid", "fab" };   // raid: the Contracts tab (2026-09-19); fab: the Workshop (2026-09-20)
     readonly Ui.Btn[] _tabBtns = new Ui.Btn[5];
     Text _tabHint;
-    Text _winEyebrow, _winTitle, _winSub, _winCredits;
+    Text _winEyebrow, _winTitle, _winSub, _winCredits, _winFund;
     Ui.Scroll _winScroll;
     Ui.Btn _departBtn, _navBtn, _depositBtn, _closeBtn;
     Ui.Btn _footDepositBtn, _footSellBtn;   // the footer's Deposit all and Sell all (2026-09-18, the user's)
@@ -152,7 +152,7 @@ public class Hud : MonoBehaviour
     public bool InvOpen { get { return _win != null && _win.gameObject.activeSelf && _winWant; } }
     public bool MapOpen { get { return _map != null && _map.gameObject.activeSelf; } }
     public bool ServicesVisible { get { return InvOpen; } }
-    public bool MenuVisible { get { return menu != null && menu.Visible; } }
+    public bool MenuVisible { get { return (menu != null && menu.Visible) || EndingUp; } }   // the ending counts: whatever waits for the menu to go waits for it too
 
     public void Build()
     {
@@ -199,6 +199,7 @@ public class Hud : MonoBehaviour
         _reticle.raycastTarget = false;
         _reticleRt.gameObject.SetActive(false);
         _marker = Ui.Marker.Make(_root, Ui.AMBER);
+        _guideMarker = Ui.Marker.Make(_root, Ui.GREEN);
         _fieldMarker = Ui.Marker.Make(_root, Ui.MUTED, false, true);
         _outpostMarker = Ui.Marker.Make(_root, Ui.RED, false, true);
         _battleMarker = Ui.Marker.Make(_root, Ui.RED, false, true);   // the enemy battleship (2026-09-21)
@@ -247,6 +248,7 @@ public class Hud : MonoBehaviour
         BuildTutorial();
         menu = new Menu();
         menu.Build(_root, this);
+        BuildEnding();
         SetScale(State.hudScale);
         _controlsShown = State.controlsShown;
         _controls.gameObject.SetActive(_controlsShown);
@@ -573,6 +575,8 @@ public class Hud : MonoBehaviour
         Ui.At(be.rectTransform, Ui.TR, Ui.TR, new Vector2(-26f, -20f), new Vector2(200f, 14f));
         _winCredits = Ui.Label(_win, "0 cr", "mono_semi", 24, Ui.AMBER2, TextAnchor.UpperRight);
         Ui.At(_winCredits.rectTransform, Ui.TR, Ui.TR, new Vector2(-26f, -36f), new Vector2(240f, 30f));
+        _winFund = Ui.Label(_win, "", "mono", 12, Ui.MUTED, TextAnchor.UpperRight);   // what the money is for, on every tab (the browser's jump drive fund)
+        Ui.At(_winFund.rectTransform, Ui.TR, Ui.TR, new Vector2(-26f, -68f), new Vector2(400f, 16f));
         // the cargo ship's supplies in the header, three gauges across, so every tab shows them (2026-09-18, the user's);
         // TickWindowGauges keeps them live
         {
@@ -598,8 +602,8 @@ public class Hud : MonoBehaviour
             tx += b.Width + 8f;
             _tabBtns[i] = b;
         }
-        _tabHint = Ui.Label(_tabBar, "", "body", 12, Ui.DIM, TextAnchor.MiddleRight);
-        Ui.At(_tabHint.rectTransform, Ui.TR, Ui.TR, Vector2.zero, new Vector2(520f, 36f));
+        _tabHint = Ui.Label(_tabBar, "", "body", 12, Ui.DIM, TextAnchor.MiddleRight, true);
+        Ui.At(_tabHint.rectTransform, Ui.TR, Ui.TR, Vector2.zero, new Vector2(1100f - 52f - tx - 8f, 36f));   // what the five tabs leave, over two lines: on one it ran across the Workshop tab
         var rule = Ui.Rect("Rule", _win, Ui.TL, Ui.TL, new Vector2(0f, -190f), new Vector2(0f, 1f));
         rule.anchorMax = new Vector2(1f, 1f);
         Ui.Fill(rule, Ui.LINE);
@@ -652,6 +656,12 @@ public class Hud : MonoBehaviour
         _credShown = Mathf.Lerp(_credShown, State.credits, 1f - Mathf.Exp(-9f * dt));
         if (Mathf.Abs(_credShown - State.credits) < 0.6f) _credShown = State.credits;
         _winCredits.text = Data.Fmt(Mathf.Round(_credShown)) + " cr";
+        int fund = State.jump ? -1 : Mathf.Clamp(Mathf.FloorToInt(_credShown / Data.JUMP_COST * 100f), 0, 100);
+        if (fund != _fundShown)
+        {
+            _fundShown = fund;
+            _winFund.text = fund < 0 ? "Jump drive fitted" : "Jump drive fund · " + fund + "% of " + Data.Fmt(Data.JUMP_COST) + " cr";
+        }
         foreach (var r in _rows)
         {
             if (r.flash <= 0f) continue;
@@ -720,6 +730,14 @@ public class Hud : MonoBehaviour
         _svcSig = "";
         _invSig = "";
         RefreshWindow();
+    }
+
+    /// The menus smoke run's: the balance at its value instead of counting to it, and the tab scrolled to its foot, where
+    /// the jump drive's row is at 720p.
+    public void SettleAtFoot()
+    {
+        _credShown = State.credits;
+        _winScroll.SetTarget(Mathf.Max(0f, _winScroll.content.rect.height - _winScroll.viewport.rect.height));
     }
 
     public void CloseWindow()
@@ -858,6 +876,7 @@ public class Hud : MonoBehaviour
         storeSlots.Clear();
         _depositBtn = null;
         _refitsBox = null;
+        _jumpBtn = null;
         _rows.Clear();
         _rowSig = "";
         float w = _winScroll.Width;
@@ -879,7 +898,7 @@ public class Hud : MonoBehaviour
     {
         if (_rows.Count == 0) return;
         var sb = new System.Text.StringBuilder();
-        sb.Append(Mathf.RoundToInt(State.credits));
+        sb.Append(Mathf.RoundToInt(State.credits)).Append(State.jump);
         foreach (var k in Data.UPGRADE_KEYS) sb.Append(State.up[k]);
         foreach (var k in Data.DEPOT_KEYS) sb.Append(State.depot[k]);
         string sig = sb.ToString();
@@ -900,6 +919,15 @@ public class Hud : MonoBehaviour
             r.buy.SetPrimary(!maxed && State.credits >= cost);
             r.buy.interactable = !maxed && State.credits >= cost;
             if (r.minus != null) r.minus.interactable = have > 1;
+        }
+        if (_jumpBtn != null)
+        {
+            bool can = State.jump || State.credits >= Data.JUMP_COST;
+            _jumpDesc.text = State.jump ? Ui.Col("<b>Fitted.</b>", Ui.TEXT) + " You can leave whenever you like." : "Leaves the belt for good. One purchase, no refunds.";
+            _jumpBar.Set(State.jump ? 1f : Mathf.Clamp01(State.credits / Data.JUMP_COST), Ui.AMBER);
+            _jumpBtn.SetText(State.jump ? "Leave the belt" : Data.Fmt(Data.JUMP_COST) + " cr");
+            _jumpBtn.SetPrimary(can);
+            _jumpBtn.interactable = can && ship != null && !ship.Walking;   // on foot nothing departs
         }
     }
 
@@ -954,7 +982,7 @@ public class Hud : MonoBehaviour
             SlotGrid(R, storeSt, Data.STORE_SLOTS, true, true, storeSlots, 5);
             R.Gap(10f);
             if (su > 0) TotalRow(R, "Storage value at Hub prices", Data.Fmt(State.ValueOf(State.store)) + " cr");
-            if (su > 0 && us > 0) TotalRow(R, "Everything aboard", Data.Fmt(State.ValueOf(State.store) + State.ValueOf(State.cargo)) + " cr", false);
+            if (su > 0 && us > 0) TotalRow(R, "Everything aboard", Data.Fmt(State.ValueAboard()) + " cr", false);
             R.Para("The storage rides with the cargo ship and sells at the Hub.", "body", 12, Ui.DIM, 6f);
             bottom = Mathf.Min(bottom, R.y);
         }
@@ -982,6 +1010,148 @@ public class Hud : MonoBehaviour
             first = false;
         }
         _refitsBox = Ui.Rect("RefitsBox", f.parent, Ui.TL, Ui.TL, new Vector2(f.x, refitsTop), new Vector2(f.w, refitsTop - f.y));
+        JumpRow(f);
+    }
+
+    /// The jump drive under the refits: what it does, the fund as a bar, and the price (or, once fitted, the way out).
+    /// UpdateRows keeps it current with the rest.
+    Text _jumpDesc;
+    Ui.Btn _jumpBtn;
+    Ui.SegBar _jumpBar;
+    int _fundShown = -2;
+    void JumpRow(Ui.Flow f)
+    {
+        const float btnW = 140f;
+        f.Gap(14f);
+        H3(f, "Jump drive", 6f);
+        float top = f.y;
+        _jumpDesc = Ui.Label(f.parent, " ", "body", 13, Ui.MUTED, TextAnchor.MiddleLeft, true);
+        Ui.At(_jumpDesc.rectTransform, Ui.TL, Ui.TL, new Vector2(f.x, top), new Vector2(f.w - btnW - 14f, ROW_H));
+        _jumpBtn = Ui.Button(f.parent, "0 cr", () => JumpPressed(), true, true, btnW, 13, 12f, 5f);
+        _jumpBtn.rt.anchoredPosition = new Vector2(f.x + f.w - btnW, top - (ROW_H - _jumpBtn.Height) * 0.5f);
+        f.y = top - ROW_H;
+        f.Gap(6f);
+        _jumpBar = f.Box(6f, "Bar").gameObject.AddComponent<Ui.SegBar>();
+        _jumpBar.segmented = false; _jumpBar.track = new Color(0.078f, 0.098f, 0.212f); _jumpBar.raycastTarget = false;
+        f.Gap(4f);
+    }
+
+    /// The row's button: buys the drive, or uses the one already fitted, and either way the ending plays.
+    public void JumpPressed()
+    {
+        if (EndingUp) return;
+        if (!State.jump)
+        {
+            string msg;
+            if (!State.BuyJump(out msg)) { Toast(msg, true); return; }
+            _svcSig = "";
+        }
+        StartEnding();
+    }
+
+    // ---- the ending (the browser's #win card, with a jump in front of it): the drive charges while the view goes black, it
+    // fires, and a card over the black gives the run's time, ore and earnings. Keep flying puts the pilot back on the pad.
+    // The game holds still for all of it (Game.Update).
+    const float END_BLACK = 4.3f, END_CARD = 5.4f, END_CLEAR = 1.4f;   // black by, the card from, and the fade back out
+    RectTransform _end;
+    Image _endFill;
+    CanvasGroup _endGroup;
+    Text _endTime, _endMined, _endEarned;
+    float _endT = -1f;
+    bool _endVoiced, _endJumped, _endLeaving;
+    public bool EndingUp { get { return _endT >= 0f; } }
+
+    void BuildEnding()
+    {
+        const float w = 560f, pad = 34f;
+        _end = Ui.Stretch("Ending", _root);
+        _endFill = Ui.Fill(_end, new Color(0.008f, 0.012f, 0.039f, 0f), true);
+        var card = Ui.Rect("Card", _end, Ui.MID, Ui.MID, Vector2.zero, new Vector2(w, 300f));
+        card.gameObject.AddComponent<Ui.Pane>().Card();
+        _endGroup = card.gameObject.AddComponent<CanvasGroup>();
+        var f = new Ui.Flow(card, pad, 30f, w - 2f * pad);
+        f.Para("JUMP DRIVE ONLINE", "display", 11, Ui.MUTED, 6f);
+        f.Para("CLEAR OF THE BELT", "display_bold", 34, Ui.AMBER2, 10f);
+        f.Para("The Kessler belt shrinks behind you. Somewhere out there is a system nobody has stripped yet.", "body", 14, Ui.MUTED, 22f).lineSpacing = 1.2f;
+        var row = f.Box(44f);
+        float cw = f.w / 3f;
+        _endTime = EndStat(row, "Time", 0f, cw);
+        _endMined = EndStat(row, "Ore mined", cw, cw);
+        _endEarned = EndStat(row, "Earned", 2f * cw, cw);
+        f.Gap(24f);
+        var keep = Ui.Button(card, "Keep flying", () => LeaveEnding(), true, key: "Enter");
+        keep.rt.anchoredPosition = new Vector2(f.x, f.y);
+        f.y -= keep.Height;
+        card.sizeDelta = new Vector2(w, f.Used + 30f);
+        _end.gameObject.SetActive(false);
+    }
+
+    Text EndStat(RectTransform row, string name, float x, float w)
+    {
+        var e = Ui.Eyebrow(row, name, Ui.DIM);
+        Ui.At(e.rectTransform, Ui.TL, Ui.TL, new Vector2(x, 0f), new Vector2(w, 14f));
+        var v = Ui.Label(row, "", "mono_semi", 18, Ui.TEXT);
+        Ui.At(v.rectTransform, Ui.TL, Ui.TL, new Vector2(x, -18f), new Vector2(w, 24f));
+        return v;
+    }
+
+    void StartEnding()
+    {
+        CloseWindow();
+        if (MapOpen) CloseMap();
+        _endTime.text = Data.FmtTime(State.time);
+        _endMined.text = Data.Fmt(State.mined);
+        _endEarned.text = Data.Fmt(State.earned) + " cr";
+        _endT = 0f;
+        _endVoiced = _endJumped = _endLeaving = false;
+        _endGroup.alpha = 0f;
+        _endGroup.interactable = _endGroup.blocksRaycasts = false;
+        _endFill.color = Ui.A(_endFill.color, 0f);
+        _end.gameObject.SetActive(true);
+        _end.SetAsLastSibling();
+        Audio.Play("warp_charge");
+    }
+
+    /// Straight to the card: the skip, and the smoke run's.
+    public void SkipToEndCard()
+    {
+        if (!EndingUp || _endLeaving || _endT >= END_CARD) return;
+        _endT = END_CARD;
+        _endVoiced = true;
+    }
+
+    void LeaveEnding()
+    {
+        if (_endLeaving) return;
+        _endLeaving = true;
+        _endT = 0f;
+        _endGroup.interactable = _endGroup.blocksRaycasts = false;
+    }
+
+    public void TickEnding(float dt)
+    {
+        if (!EndingUp) return;
+        _endT += dt;
+        if (_endLeaving)
+        {
+            float left = 1f - Mathf.Clamp01(_endT / END_CLEAR);
+            _endGroup.alpha = Mathf.Clamp01(left * 3f - 2f);   // the card goes first
+            _endFill.color = Ui.A(_endFill.color, left);
+            if (_endT >= END_CLEAR) { _end.gameObject.SetActive(false); _endT = -1f; }
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Escape))
+        {
+            if (_endT < END_CARD) SkipToEndCard();
+            else if (_endGroup.interactable) { LeaveEnding(); return; }
+        }
+        if (!_endVoiced && _endT >= 0.4f) { _endVoiced = true; Audio.Say("warp_ready"); }
+        if (!_endJumped && _endT >= END_BLACK) { _endJumped = true; Audio.Play("warp_jump"); }
+        float k = Mathf.Clamp01((_endT - (END_BLACK - 1.6f)) / 1.6f);
+        _endFill.color = Ui.A(_endFill.color, k * k * (3f - 2f * k));
+        _endGroup.alpha = Mathf.Clamp01((_endT - END_CARD) / 0.6f);
+        bool up = _endGroup.alpha >= 1f;
+        if (_endGroup.interactable != up) _endGroup.interactable = _endGroup.blocksRaycasts = up;
     }
 
     /// Cargo ship refits: the mast dish and the collector drones.
@@ -1173,7 +1343,7 @@ public class Hud : MonoBehaviour
 
     static string Delta(string k)
     {
-        int d = Mathf.RoundToInt((State.market[k] - 1f) * 100f);
+        int d = Mathf.RoundToInt((State.market[k] * State.Demand(k) - 1f) * 100f);   // the day's drift and the glut together
         if (d == 0) return "";
         return d > 0 ? " " + Ui.Col("▲" + d + "%", Ui.GREEN) : " " + Ui.Col("▼" + (-d) + "%", Ui.RED);
     }
@@ -1205,7 +1375,7 @@ public class Hud : MonoBehaviour
             if (h + s < 0.5f) continue;
             any = true;
             float p = State.Price(k);
-            float v = (h + s) * p;
+            float v = State.SaleValue(k, h + s);
             total += v;
             var o = Data.ORES[Data.OreIndex(k)];
             f.Gap(4f);
@@ -1236,6 +1406,8 @@ public class Hud : MonoBehaviour
             b2.rt.anchoredPosition = new Vector2(b1.Width + 10f, 0f);
             var b3 = Ui.Button(br, "Sell storage only", () => { if (ship != null) ship.Sell(Data.ORE_KEYS, false, true); });
             b3.rt.anchoredPosition = new Vector2(b1.Width + b2.Width + 20f, 0f);
+            f.Gap(10f);
+            f.Para("Selling a lot of one ore floods the market and pushes its price down; it climbs back over the next hour or so of play. A mixed hold sells best.", "body", 12, Ui.DIM);
         }
         else f.Para("Nothing aboard to sell. Cut ore in a belt zone and bring it back.", "body", 13, Ui.DIM);
         f.Gap(14f);
@@ -1328,7 +1500,7 @@ public class Hud : MonoBehaviour
         Ui.At(n.rectTransform, Ui.TL, Ui.TL, new Vector2(8f, -5f), new Vector2(120f, 15f));
         var c = Ui.Label(rt, Mathf.FloorToInt(units) + " / " + Data.STACK, "mono", 10, Ui.TEXT);
         Ui.At(c.rectTransform, Ui.TL, Ui.TL, new Vector2(8f, -22f), new Vector2(70f, 13f));
-        var v = Ui.Label(rt, Data.Fmt(units * State.Price(ore)), "mono", 10, Ui.A(Ui.AMBER, 0.75f), TextAnchor.LowerRight);
+        var v = Ui.Label(rt, Data.Fmt(State.SaleValue(ore, units)), "mono", 10, Ui.A(Ui.AMBER, 0.75f), TextAnchor.LowerRight);
         Ui.At(v.rectTransform, Ui.BR, Ui.BR, new Vector2(-8f, 5f), new Vector2(60f, 13f));
     }
 
@@ -1689,7 +1861,7 @@ public class Hud : MonoBehaviour
         box.edgeW = 4f;
         _tutStep = Ui.Eyebrow(_tutBox, "Vega", Ui.MUTED);   // the ship's onboard assistant
         Ui.At(_tutStep.rectTransform, Ui.TL, Ui.TL, new Vector2(16f, -12f), new Vector2(240f, 14f));
-        var skip = Ui.Link(_tutBox, "Skip tutorial", () => { if (tutorial != null) tutorial.Skip(); }, 11);
+        var skip = _tutSkip = Ui.Link(_tutBox, "Skip tutorial", () => { if (tutorial != null) tutorial.Skip(); }, 11);
         Ui.At(skip.rectTransform, Ui.TR, Ui.TR, new Vector2(-12f, -8f), skip.rectTransform.sizeDelta);
         var replay = Ui.Link(_tutBox, "Replay", () => { if (tutorial != null) tutorial.Speak(); }, 11);
         Ui.At(replay.rectTransform, Ui.TR, Ui.TR, new Vector2(-12f - skip.rectTransform.sizeDelta.x - 6f, -8f), replay.rectTransform.sizeDelta);
@@ -1709,9 +1881,13 @@ public class Hud : MonoBehaviour
         _ringTargets["weapon"] = _weaponPane;
         _ringTargets["deposit"] = null;
         _ringTargets["depart"] = _departBtn.rt;
+        _ringTargets["warp"] = _navBtn.rt;
+        _ringTargets["sell"] = _footSellBtn.rt;
+        _ringTargets["shiptab"] = _tabBtns[1].rt;
     }
 
-    /// Show a step (null hides the card).
+    Text _tutSkip;
+    /// Show a step, or a tip (number 0); null hides the card.
     public void ShowTutorial(Tutorial.Step s, int number)
     {
         _ringNames.Clear();
@@ -1723,7 +1899,9 @@ public class Hud : MonoBehaviour
             return;
         }
         _tutBox.gameObject.SetActive(!_tutHidden);
-        _tutStep.text = "VEGA · " + number + " / " + Tutorial.STEPS.Length;
+        bool tip = number <= 0;
+        _tutStep.text = tip ? "VEGA · TIP" : "VEGA · " + number + " / " + Tutorial.STEPS.Length;
+        _tutSkip.text = tip ? "No more tips" : "Skip tutorial";
         _tutTitle.text = s.title;
         _tutText.text = s.text;
         float th = Mathf.Ceil(_tutText.preferredHeight);
@@ -1732,19 +1910,25 @@ public class Hud : MonoBehaviour
         _tutNext.rt.gameObject.SetActive(!s.Auto);
         _tutNext.SetText(s.final ? "Finish" : "Next");
         _tutNext.rt.anchoredPosition = new Vector2(16f, y);
-        _tutWait.text = s.Auto ? "waiting · " + s.wait : "";
+        _tutWait.text = s.Auto && !tip ? s.wait : "";
         float wx = s.Auto ? 16f : 16f + _tutNext.Width + 12f;
         Ui.At(_tutWait.rectTransform, Ui.TL, Ui.TL, new Vector2(wx, y), new Vector2(300f, s.Auto ? 20f : _tutNext.Height));
-        float foot = s.Auto ? 20f : _tutNext.Height;
+        float foot = tip ? -10f : s.Auto ? 20f : _tutNext.Height;   // a tip waits for nothing: the card ends under its text
         _tutBox.sizeDelta = new Vector2(420f, -y + foot + 14f);
         if (!string.IsNullOrEmpty(s.ring)) _ringNames.Add(s.ring);
         if (!string.IsNullOrEmpty(s.ring2)) _ringNames.Add(s.ring2);
     }
 
+    /// The line under the step: what it is waiting for right now.
+    public void TutorialWait(string t)
+    {
+        if (_tutWait.text != t) _tutWait.text = t;
+    }
+
     public void TutorialHidden(bool h)
     {
         _tutHidden = h;
-        if (tutorial != null && tutorial.Active) _tutBox.gameObject.SetActive(!h);
+        if (tutorial != null && tutorial.CardUp) _tutBox.gameObject.SetActive(!h);
     }
 
     public void ToggleControls()
@@ -2245,6 +2429,10 @@ public class Hud : MonoBehaviour
         bool markersOn = carrier != null && showFlight && !docked && !hold;
         if (markersOn) PlaceMarker(_marker, carrier.transform.position, toCarrier >= 4500f ? "CARGO SHIP" : CargoShip.BayName(carrier.NearestSide(ship.TruePos)).ToUpperInvariant(), true);   // always shown, pinned to the edge when out of view (2026-09-23, the user's: "always show the waypoint of your battleship")
         else _marker.Hide();
+        // the tutorial's rock: pinned to the edge like the cargo ship, since finding it is the step
+        int guide = markersOn && tutorial != null ? tutorial.GuideRock : -1;
+        if (guide >= 0 && guide < belt.count) PlaceMarker(_guideMarker, belt.RockPos(guide) - game.worldOffset, "COPPER ROCK · " + Data.Fm((belt.RockPos(guide) - ship.TruePos).magnitude) + " m", true);
+        else _guideMarker.Hide();
         var inside = markersOn ? belt.FieldAt(ship.TruePos) : null;
         float edge = 0f;
         var nf = markersOn && inside == null ? belt.NearestField(ship.TruePos, out edge) : null;

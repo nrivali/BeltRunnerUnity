@@ -85,6 +85,47 @@ public static class Sim
         Graphics.calls = 0;
         belt.Draw();
         Check(belt.VisibleChunks() > 0 && Graphics.calls > 0, belt.VisibleChunks() + " chunks visible from the start, " + Graphics.calls + " instanced draws");
+        // tougher ore, tougher rock; and the fragments of one follow the same rule
+        float soft = Belt.RockHp(50f, Data.OreIndex("copper")), hard = Belt.RockHp(50f, Data.OreIndex("crystal"));
+        Check(Math.Abs(hard / soft - 3.25f) < 0.01f && Belt.RockHp(50f, -1) == soft, "a Voidcrystal rock has 3.25 times a copper rock's health (" + hard + " against " + soft + "), barren stone the same as copper");
+        int cf = belt.AddFragment(0, 50f, Data.OreIndex("crystal"), false, start + new Vector3(900f, 0f, 0f), 30f, Vector3.zero, 0);
+        Check(belt.hpMax[cf] == hard, "and so does a fragment of one");
+        // the market: a sale pushes the price down, one big sale fetches what two halves do, the floor holds, the glut clears
+        State.sandbox = true;   // nothing here is written to a save
+        float cr, whole = State.SaleValue("crystal", 800f), full = State.Price("crystal");
+        State.cargo["crystal"] = 400f; State.store["crystal"] = 400f;
+        State.Sell(new[] { "crystal" }, true, false, out cr);
+        float halves = cr;
+        State.Sell(new[] { "crystal" }, false, true, out cr);
+        halves += cr;
+        Check(Math.Abs(halves - whole) < whole * 0.001f && whole < 800f * full, "800 Voidcrystal fetch " + whole.ToString("0") + " cr, in one sale or two (" + (800f * full).ToString("0") + " with no glut)");
+        State.store["crystal"] = 50000f;
+        State.Sell(new[] { "crystal" }, false, true, out cr);
+        Check(Math.Abs(State.Demand("crystal") - Data.MARKET_FLOOR) < 0.001f && State.Demand("copper") == 1f, "a flooded price stops at " + Data.MARKET_FLOOR * 100f + "%, and only for that ore");
+        for (int i = 0; i < 60 * 60; i++) State.TickMarket(1f);
+        Check(State.Demand("crystal") > 0.8f, "an hour later it is back to " + (State.Demand("crystal") * 100f).ToString("0") + "%");
+        // the jump drive: not without the money, then once
+        string msg;
+        State.credits = Data.JUMP_COST - 1f;
+        bool early = State.BuyJump(out msg);
+        State.credits = Data.JUMP_COST + 5f;
+        bool bought = State.BuyJump(out msg), twice = State.BuyJump(out msg);
+        Check(!early && bought && !twice && State.jump && State.credits == 5f, "the jump drive is bought once, for " + Data.Fmt(Data.JUMP_COST) + " cr");
+        // the tutorial's marked rock: from anywhere the cargo ship may be, a small copper rock with a haul in it, a short flight off
+        float farthest = 0f; bool good = true;
+        for (int a = 0; a < 24; a++)
+        {
+            float th = a * Mathf.PI * 2f / 24f;
+            var at = new Vector3(Mathf.Cos(th) * Data.DEPOT_ORBIT, 0f, Mathf.Sin(th) * Data.DEPOT_ORBIT);
+            int g = Tutorial.PickRock(belt, at, new Vector3(Mathf.Cos(th), 0f, Mathf.Sin(th)));
+            if (g < 0 || belt.ore[g] != Data.OreIndex("copper") || belt.cls[g] != 0 || belt.amount[g] < Tutorial.HAUL) { good = false; continue; }
+            farthest = Math.Max(farthest, (belt.RockPos(g) - at).magnitude);
+        }
+        Check(good && farthest < 32000f, "the tutorial finds a copper rock from all round the orbit, the farthest " + Data.Fm(farthest) + " m off (" + (farthest / 1600f).ToString("0") + " s at full speed)");
+        bool fits = true;
+        foreach (var st in Tutorial.STEPS) if (st.text.Length > 115) fits = false;
+        foreach (var st in Tutorial.TIPS) if (st.text.Length > 115) fits = false;
+        Check(fits, "every tutorial card and tip is two lines at most");
         // names and readouts
         Console.WriteLine("  e.g. " + belt.RockName(0) + ", " + belt.RockName(1) + ", " + belt.RockName(2) + " · " + Data.Fm(12345f) + " m · " + Data.Describe("engine", 0));
         Console.WriteLine(_fails == 0 ? "all checks passed" : _fails + " check(s) FAILED");

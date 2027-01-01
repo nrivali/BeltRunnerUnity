@@ -35,8 +35,11 @@ public static class State
     public static Dictionary<string, float> market = new Dictionary<string, float>();
     public static Dictionary<string, float> marketNext = new Dictionary<string, float>();
     public static float marketT = 0f;
+    public static Dictionary<string, float> sold = new Dictionary<string, float>();   // the glut: what each ore has lately sold for at its undented price, in credits; it pushes the price down and clears with time
+    public static bool jump = false;        // the jump drive is fitted (the browser save's field)
     public static string zoneId = "kessler";
     public static int tut = 0;
+    public static int tips = 0;             // Vega's one-time tips already seen, a bit each (Tutorial.TIPS)
     public static float mined = 0f;
     public static float earned = 0f;
     public static float time = 0f;
@@ -51,6 +54,7 @@ public static class State
     public static bool cockpitView;            // P: the first-person cockpit view (2026-09-20); remembered in the save
     public static bool hasSave = false;
     public static bool sandbox = false;   // a test session (-combat): the save file is never written
+    public static bool readOnly = false;  // the menus smoke run: the real windows, without the sandbox's extras, and the save file never written
 
     static bool _init;
 
@@ -64,6 +68,7 @@ public static class State
             store[k] = 0f;
             market[k] = 1f;
             marketNext[k] = 1f;
+            sold[k] = 0f;
         }
         foreach (var k in Data.UPGRADE_KEYS) up[k] = 0;
         foreach (var k in Data.DEPOT_KEYS) depot[k] = 0;
@@ -267,16 +272,48 @@ public static class State
         return u;
     }
 
-    public static float Price(string k)
+    /// The price before any glut: the ore's own, the day's drift and the exotic bonus.
+    static float FullPrice(string k)
     {
         var o = Data.ORES[Data.OreIndex(k)];
         return o.price * market[k] * (o.zone != null ? Data.EXPORT_BONUS : 1f);
     }
 
+    /// How much of an ore's price its glut has left: 1 with none, never below Data.MARKET_FLOOR.
+    public static float Demand(string k)
+    {
+        return Mathf.Max(Data.MARKET_FLOOR, 1f / (1f + sold[k] / Data.MARKET_DEPTH));
+    }
+
+    /// What the next unit sells for.
+    public static float Price(string k)
+    {
+        return FullPrice(k) * Demand(k);
+    }
+
+    /// The glut that takes a price to its floor; it never builds past this, so a price starts back up as soon as the selling stops.
+    const float GLUT_MAX = Data.MARKET_DEPTH * (1f / Data.MARKET_FLOOR - 1f);
+
+    /// What selling `units` of an ore in one go would fetch, the price falling as they go: the sum of Price over the sale.
+    public static float SaleValue(string k, float units)
+    {
+        float worth = units * FullPrice(k), from = Data.MARKET_DEPTH + sold[k];
+        float falling = Mathf.Min(worth, Mathf.Max(0f, GLUT_MAX - sold[k]));
+        return Data.MARKET_DEPTH * Mathf.Log((from + falling) / from) + (worth - falling) * Data.MARKET_FLOOR;
+    }
+
     public static float ValueOf(Dictionary<string, float> bag)
     {
         float v = 0f;
-        foreach (var k in Data.ORE_KEYS) v += bag[k] * Price(k);
+        foreach (var k in Data.ORE_KEYS) v += SaleValue(k, bag[k]);
+        return v;
+    }
+
+    /// The hold and the storage sold together: less than the two valued apart, since each ore's price falls over the lot.
+    public static float ValueAboard()
+    {
+        float v = 0f;
+        foreach (var k in Data.ORE_KEYS) v += SaleValue(k, cargo[k] + store[k]);
         return v;
     }
 
@@ -289,6 +326,8 @@ public static class State
             foreach (var k in Data.ORE_KEYS) marketNext[k] = UnityEngine.Random.Range(0.8f, 1.25f);
         }
         foreach (var k in Data.ORE_KEYS) market[k] += (marketNext[k] - market[k]) * Mathf.Min(1f, dt * 0.08f);
+        float keep = Mathf.Pow(0.5f, dt / Data.MARKET_HALF);
+        foreach (var k in Data.ORE_KEYS) sold[k] *= keep;
     }
 
     /// Sell the given ores from the hold and/or the storage. Returns the units sold and the credits made.
@@ -300,7 +339,7 @@ public static class State
             float u = 0f;
             if (fromHold) { u += cargo[k]; cargo[k] = 0f; }
             if (fromStore) { u += store[k]; store[k] = 0f; }
-            if (u > 0.01f) { cr += u * Price(k); units += u; }
+            if (u > 0.01f) { cr += SaleValue(k, u); sold[k] = Mathf.Min(GLUT_MAX, sold[k] + u * FullPrice(k)); units += u; }
         }
         if (units >= 0.5f)
         {
@@ -464,6 +503,18 @@ public static class State
         return true;
     }
 
+    /// Buy the jump drive. One purchase: it stays fitted.
+    public static bool BuyJump(out string msg)
+    {
+        if (jump) { msg = "The jump drive is already fitted"; return false; }
+        if (credits < Data.JUMP_COST) { msg = "Not enough credits"; return false; }
+        credits -= Data.JUMP_COST;
+        jump = true;
+        Save();
+        msg = "Jump drive fitted";
+        return true;
+    }
+
     /// Take a level off a refit (the combat test's minus button): the price of that level comes back.
     public static bool Downgrade(string key, out string msg)
     {
@@ -487,12 +538,13 @@ public static class State
     public class SaveData
     {
         public float credits, fuel, hull, mined, earned, time, shipFuel = 1200f, parts = 120f, shield = Data.SHIELD_MAX;
-        public Bag cargo, store, market;
+        public Bag cargo, store, market, sold;
+        public bool jump;
         public Ups up;
         public Dep depot;
         public float droneUnits;
         public string zone;
-        public int tut;
+        public int tut, tutV, tips;   // tutV: the questline the step belongs to (Tutorial.VERSION)
         public int rockets = -1;
         public int flares = -1;
         public int lens;
@@ -516,14 +568,14 @@ public static class State
 
     public static void Save()
     {
-        if (sandbox) return;
+        if (sandbox || readOnly) return;
         var s = new SaveData
         {
             credits = credits, fuel = fuel, hull = hull, shield = shield, mined = mined, earned = earned, time = time, shipFuel = shipFuel, parts = parts,
-            cargo = ToBag(cargo), store = ToBag(store), market = ToBag(market),
+            cargo = ToBag(cargo), store = ToBag(store), market = ToBag(market), sold = ToBag(sold), jump = jump,
             up = new Ups { laser = up["laser"], cargo = up["cargo"], engine = up["engine"], tank = up["tank"], scanner = up["scanner"], range = up["range"], hull = up["hull"], thrusters = up["thrusters"], overcharge = up["overcharge"], gun = up["gun"], rocket = up["rocket"], shield = up["shield"] },
             depot = new Dep { laser = depot["laser"], collectors = depot["collectors"] }, droneUnits = droneUnits,
-            zone = zoneId, tut = tut, rockets = rockets, flares = flares, lens = lens, raid = raid, raids = raids, battlesWon = battlesWon, battlesLost = battlesLost, raidAt = raidAt, raidStation = raidStation, settings = new Settings { sound = soundOn, volume = volume, music = musicOn, music_volume = musicVolume, hud = hudScale, controls = controlsShown, display = display, brightness = brightness, cockpit = cockpitView },
+            zone = zoneId, tut = tut, tutV = Tutorial.VERSION, tips = tips, rockets = rockets, flares = flares, lens = lens, raid = raid, raids = raids, battlesWon = battlesWon, battlesLost = battlesLost, raidAt = raidAt, raidStation = raidStation, settings = new Settings { sound = soundOn, volume = volume, music = musicOn, music_volume = musicVolume, hud = hudScale, controls = controlsShown, display = display, brightness = brightness, cockpit = cockpitView },
         };
         try
         {
@@ -553,7 +605,8 @@ public static class State
         earned = s.earned;
         time = s.time;
         zoneId = string.IsNullOrEmpty(s.zone) ? "kessler" : s.zone;
-        tut = s.tut;
+        tut = s.tut >= 0 && s.tutV != Tutorial.VERSION ? 0 : s.tut;   // part way through an older questline: its steps are gone, so the new one starts over
+        tips = s.tips;
         rockets = s.rockets;
         flares = s.flares;
         lens = s.lens;
@@ -561,6 +614,8 @@ public static class State
         FromBag(s.cargo, cargo);
         FromBag(s.store, store);
         FromBag(s.market, market);
+        FromBag(s.sold, sold);   // a save from before the glut has none
+        jump = s.jump;
         foreach (var k in Data.ORE_KEYS) marketNext[k] = market[k];
         if (s.up != null)
         {
@@ -592,7 +647,8 @@ public static class State
         sinceHit = 99f;
         shipFuel = 1200f;
         parts = 120f;
-        foreach (var k in Data.ORE_KEYS) { cargo[k] = 0f; store[k] = 0f; market[k] = 1f; marketNext[k] = 1f; }
+        foreach (var k in Data.ORE_KEYS) { cargo[k] = 0f; store[k] = 0f; market[k] = 1f; marketNext[k] = 1f; sold[k] = 0f; }
+        jump = false;
         foreach (var k in Data.UPGRADE_KEYS) up[k] = 0;
         foreach (var k in Data.DEPOT_KEYS) depot[k] = 0;
         droneUnits = 0f;
@@ -603,10 +659,12 @@ public static class State
         lens = 0;
         raid = 0; raids = 0; battlesWon = 0; battlesLost = 0; raidAt = 0f; raidStation = false;
         tut = 0;
+        tips = 0;
         mined = 0f;
         earned = 0f;
         time = 0f;
-        try { if (File.Exists(SavePath)) File.Delete(SavePath); } catch (Exception) { }
         hasSave = false;
+        if (sandbox || readOnly) return;   // the same rule as Save: a test starts a fresh pilot without deleting the real one (the menus smoke run did, until 2027-01-01)
+        try { if (File.Exists(SavePath)) File.Delete(SavePath); } catch (Exception) { }
     }
 }

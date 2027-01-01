@@ -537,11 +537,20 @@ public class Belt
         bool barren = _rng.Value() < (c == 3 ? 1f - COLOSSAL_ORE_SHARE : BARREN_SHARE);
         float t = Mathf.Clamp01((baseR - b.size0) / (b.size1 - b.size0));
         float amt = Mathf.Round((b.amount0 + (b.amount1 - b.amount0) * t) * Mathf.Max(1f, baseR / b.size1) * b.amountMult * _rng.Range(0.85f, 1.15f));
-        float hpm = Mathf.Round(40f + 2.2f * Mathf.Pow(baseR, 1.15f));
+        float hpm = RockHp(baseR, barren ? -1 : Data.OreIndex(oreKey));
         // the rail: a field rock rides its field's rail (it keeps its offset from the centre); a loose rock has its own
         float ra = fld != null ? fld.ang : Mathf.Atan2(p.z, p.x);
         float ro = fld != null ? fld.orbit : Mathf.Sqrt(p.x * p.x + p.z * p.z);
         AppendRock(p, baseR, barren ? -1 : Data.OreIndex(oreKey), hpm, barren ? 0f : amt, c, PickShape(c), ra, ro, bi, false, Vector3.zero);
+    }
+
+    /// A rock's full health: it grows a little faster than the radius, and with the ore's tier, 75% more for each tier above
+    /// the first, so Voidcrystal is over three times as tough as copper. That is the browser's rule; the port carried the
+    /// tiers (Ore.hardness) but never used them until 2027-01-01. Barren stone is tier 1.
+    public static float RockHp(float r, int oreI)
+    {
+        int tier = oreI < 0 ? 1 : Data.ORES[oreI].hardness;
+        return Mathf.Round((40f + 2.2f * Mathf.Pow(r, 1.15f)) * (1f + 0.75f * (tier - 1)));
     }
 
     /// One row in every array. Rail rocks join a chunk batch in BuildChunks; a fragment is slotted in at once.
@@ -980,7 +989,7 @@ public class Belt
     /// A piece of a broken rock (splitRock's fragments): a smaller rock of the next class down, adrift from the start.
     public int AddFragment(int c, float r, int oreI, bool barren, Vector3 p, float amt, Vector3 v, int bi)
     {
-        float hpm = Mathf.Round(40f + 2.2f * Mathf.Pow(r, 1.15f));
+        float hpm = RockHp(r, barren ? -1 : oreI);
         int i = AppendRock(p, r, barren ? -1 : oreI, hpm, barren ? 0f : amt, c, PickShape(c), 0f, 1f, bi, true, v);
         fragment[i] = true;
         glow[i] = 1f;   // fragments start hot and cool over 30 s

@@ -749,7 +749,7 @@ public class Raiders
         bool flying = game.started && !ship.docked && ship.warp == null && ship.cut == null;
         bool nearDepot = !_battle && carrier != null && !carrier.hold && (sp - carrier.truePos).magnitude < SAFE_R;   // no gun cover on the battlefield: our turrets are real there
         bool canAttack = flying && ship.CanFly && !nearDepot;
-        if (canAttack) TickAmbush(dt, sp, ship);
+        if (canAttack && !(game.tutorial != null && game.tutorial.Active)) TickAmbush(dt, sp, ship);   // no ambush on a pilot still learning to fly (2027-01-01)
         threat = 0;
         nearest = 1e9f;
         nearestBoosting = false;
