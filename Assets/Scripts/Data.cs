@@ -20,7 +20,7 @@ public static class Data
     public const float PULSE_TIME = 2.6f;
     public const float SHIELD_MAX = 50f;      // the ship's shield at the base refit (State.ShieldMax is the fitted one): soaks damage first, recharges after SHIELD_WAIT quiet seconds
     public const float SHIELD_WAIT = 5f;
-    public const string VERSION = "0.9.129-unity";
+    public const string VERSION = "0.9.130-unity";
     /// The cargo ship: its orbit round the planet (inside the ring belt), fuel supply and repair-parts store, and 50-slot storage.
     public const float DEPOT_ORBIT = 925000f;
     public const float STATION_SPEED = 102f;

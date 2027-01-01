@@ -126,6 +126,11 @@ public static class Sim
         foreach (var st in Tutorial.STEPS) if (st.text.Length > 115) fits = false;
         foreach (var st in Tutorial.TIPS) if (st.text.Length > 115) fits = false;
         Check(fits, "every tutorial card and tip is two lines at most");
+        // a new pilot after a refitted one starts on the base ship (sandbox is on above, so no save is touched)
+        State.up["hull"] = 2; State.up["shield"] = 2;
+        State.hull = State.Stat("hull").hp; State.shield = State.ShieldMax;
+        State.Reset();
+        Check(State.up["hull"] == 0 && State.hull == State.Stat("hull").hp && State.shield == State.ShieldMax, "a new pilot starts with the base hull and shield, " + State.hull + " and " + State.shield);
         // names and readouts
         Console.WriteLine("  e.g. " + belt.RockName(0) + ", " + belt.RockName(1) + ", " + belt.RockName(2) + " · " + Data.Fm(12345f) + " m · " + Data.Describe("engine", 0));
         Console.WriteLine(_fails == 0 ? "all checks passed" : _fails + " check(s) FAILED");

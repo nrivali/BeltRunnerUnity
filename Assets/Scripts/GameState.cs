@@ -642,7 +642,6 @@ public static class State
     {
         credits = 60f;
         fuel = 100f;
-        hull = Stat("hull").hp;
         shield = Data.SHIELD_MAX;
         sinceHit = 99f;
         shipFuel = 1200f;
@@ -650,6 +649,7 @@ public static class State
         foreach (var k in Data.ORE_KEYS) { cargo[k] = 0f; store[k] = 0f; market[k] = 1f; marketNext[k] = 1f; sold[k] = 0f; }
         jump = false;
         foreach (var k in Data.UPGRADE_KEYS) up[k] = 0;
+        hull = Stat("hull").hp;   // after the refits are cleared: before, a new pilot kept the last one's hull (125 of 50)
         foreach (var k in Data.DEPOT_KEYS) depot[k] = 0;
         droneUnits = 0f;
         marketT = 0f;
